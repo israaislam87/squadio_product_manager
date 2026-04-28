@@ -121,6 +121,54 @@
 
 ---
 
+### US-0106 — New Landing Page Redesign (SP-3540)
+
+**Epic:** EP-01 | **Category:** `EXISTING` | **Priority:** High | **Delivered:** April 2026
+
+**User Story:**
+> As a visitor, I want to experience a fast, visually engaging, and fully localised landing page so I can quickly understand Squadio's value proposition and take action.
+
+**Acceptance Criteria:**
+
+*Given* a visitor loads the site root `/`
+*When* the page renders
+*Then* all major sections are shown (Hero, Impact, Benefits, TrustedOrganizations, SuccessStories, HowItWorks, JoinSquadioSteps) with GSAP ScrollTrigger entrance animations and Lenis smooth scrolling.
+
+*Given* a visitor is on a mobile or tablet device
+*When* the page renders
+*Then* the mobile-first layout matches the approved Figma designs; the floating CTA button is visible and accessible.
+
+*Given* a visitor switches to Arabic
+*When* the RTL layout activates
+*Then* all sections, logos, and animations render correctly in RTL; no layout breakage occurs.
+
+*Given* the page is loaded fresh
+*When* Lighthouse audit runs
+*Then* Performance score ≥ 80; fonts load via `font-display: swap`; Bootstrap Icons and Sentry load conditionally (non-blocking).
+
+**Edge Cases:**
+- GSAP/Lenis unavailable (JS disabled) → static layout renders correctly; no blank sections
+- `TrustedOrganizations` logo scroll loop must work in both LTR and RTL without duplication artefacts
+- Old `/landing-new` route is deprecated — must 301-redirect to `/`
+
+**Dependencies:**
+- `gsap`, `@gsap/scroll-trigger`, `lenis` packages
+- `NewLanding.vue`, `HeroSection.vue`, `ImpactSection.vue`, `BenefitsForTalents.vue`, `TrustedOrganizations.vue`, `SuccessStories.vue`, `HowItWorks.vue`, `JoinSquadioSteps.vue`
+- `FloatingCTA.vue` — visible on mobile for new-business visitor
+
+**Technical Notes:**
+- Bundle splitting applied; `compression-webpack-plugin` removed (Node 19+ incompatibility)
+- Tailwind built-in purging used; PurgeCSS plugin removed (conflicts)
+- Dynamic Sentry load avoids blocking page render
+
+**Missing Tracking Events:**
+- `landing_section_viewed` — `{ section: 'hero' | 'impact' | 'success_stories' | ... }` ❌
+- `floating_cta_clicked` — `{ source: 'landing' }` ❌
+
+**KPIs:** Lighthouse Performance score, CTA click-through rate, time-on-page, bounce rate
+
+---
+
 ---
 
 # EPIC EP-02: Authentication & Account Management
@@ -1898,6 +1946,59 @@ Admin nominates talent to client project
 
 ---
 
+### US-1905 — Saudi Talent Salary Structure in Nomination (SP-4513)
+
+**Epic:** EP-19 | **Category:** `EXISTING` | **Priority:** High | **Delivered:** April 2026
+
+**User Story:**
+> As an admin, I want to see a Saudi-specific pricing breakdown when nominating a Saudi talent so that salary, margins, and WHT (Withholding Tax) are accurately calculated before presenting the talent to the client.
+
+**Acceptance Criteria:**
+
+*Given* an admin opens the Nominate Talent modal for a Saudi talent
+*When* the modal loads
+*Then* a multi-step form is shown with an additional **Pricing** step displaying a `NominateTalentToClientPricingTable` with the following fields: Full-Time Salary, Part-Time Salary, Full-Time Margin (%), Part-Time Margin (%), WHT amount (auto-calculated), and Net cost to client.
+
+*Given* the admin enters a Full-Time Margin value
+*When* the value changes
+*Then* the Full-Time Salary and WHT fields recalculate dynamically in real time.
+
+*Given* the admin enters a Part-Time Margin value
+*When* the value changes
+*Then* the Part-Time Salary and WHT fields recalculate dynamically in real time.
+
+*Given* the talent is NOT from Saudi Arabia
+*When* the nomination modal opens
+*Then* the Pricing step does NOT show the Saudi-specific pricing table; standard nomination flow is used.
+
+*Given* the admin submits the nomination
+*When* the form is saved
+*Then* `fullTimeMargin` and `partTimeMargin` are persisted and the pricing API is called with `?saudi_talent=true` to validate the values.
+
+**Edge Cases:**
+- Margin entered as 0 → WHT = 0; form is still valid (intentional zero-margin case)
+- API pricing call fails → show inline error; do not silently proceed with stale values
+- Non-Saudi talent accidentally flagged as Saudi → pricing table must not appear; flag should derive from talent `nationality` or `location` field, not user input
+
+**Dependencies:**
+- `NominateTalentToClientModal.vue` — multi-step form container
+- `NominateTalentToClientPricingTable.vue` — new pricing display component
+- `AddClientToTalentModal.vue` — receives `profile` prop for Saudi check
+- `GET /api/pricing?saudi_talent=true` — pricing calculation endpoint
+- `fullTimeMargin`, `partTimeMargin` fields on `TalentNomination` model
+
+**Technical Notes:**
+- `isSaudiTalent` flag computed from talent profile and passed to `getPricing()` as query param
+- Optional chaining added for `duration.name` access to prevent null-reference errors on duration-less nominations
+
+**Missing Tracking Events:**
+- `nomination_pricing_step_viewed` — `{ is_saudi: true }` ❌
+- `nomination_margin_adjusted` — `{ field: 'fullTime' | 'partTime', value: number }` ❌
+
+**KPIs:** Nomination completion rate for Saudi talents, pricing discrepancy incidents post-nomination
+
+---
+
 ---
 
 # EPIC EP-20: Automatching Pool
@@ -2292,10 +2393,10 @@ Returns dynamic filter options based on current request context.
 **Edge Cases:**
 - Talent with no ratings → all tabs show empty state "No ratings yet"
 - Ratings from deleted client accounts → show "Client account deleted" placeholder instead of name
-- `RatingsReceivedByColleaguesTab.vue` component exists in dashboard — indicates future peer-rating feature — must show "Coming Soon" or be hidden (not errored)
+- `RatingsReceivedByColleaguesTab.vue` — **now implemented (SP-2935, April 2026)**; shows colleague ratings with client information — see US-2107
 
 **Dependencies:**
-- `TalentRatingsTabs.vue`, `TalentRatingsSummaryTab.vue`, `RatingsReceivedByClientTab.vue`, `RatingsGivenTab.vue`
+- `TalentRatingsTabs.vue`, `TalentRatingsSummaryTab.vue`, `RatingsReceivedByClientTab.vue`, `RatingsGivenTab.vue`, `RatingsReceivedByColleaguesTab.vue`
 - `GET /dashboard/ratings?ratable_type=talent&ratable_id={id}`
 - `GET /dashboard/ratings/summary?ratable_id={id}`
 
@@ -2342,6 +2443,49 @@ Returns dynamic filter options based on current request context.
 - `RatingsToClientTab.vue` — ratings received by the client entity
 - `GET /dashboard/ratings?rater_type=client&rater_id={id}`
 - Portal dashboard route: `GET /client/{client_id}/project/{project_id}/ratings-reviews`
+
+---
+
+### US-2107 — Admin Views Ratings Received by Colleagues on Talent Profile (SP-2935)
+
+**Epic:** EP-21 | **Category:** `EXISTING` | **Priority:** Medium | **Delivered:** April 2026
+
+**User Story:**
+> As an admin, I want to see ratings a talent has received from colleagues (peer-to-peer ratings) on their profile so I can get a 360-degree view of their professional reputation.
+
+**Acceptance Criteria:**
+
+*Given* an admin visits `/dashboard/talent/:id` and clicks the Ratings tab
+*When* they select the **Ratings Received by Colleagues** sub-tab
+*Then* a list of colleague rating cards is shown, each displaying: colleague name, associated client/company name, score (half-star precision), and submission date.
+
+*Given* the data loads
+*When* there are colleague ratings
+*Then* cards are sorted by submission date descending (most recent first).
+
+*Given* the talent has received no colleague ratings
+*When* the sub-tab is viewed
+*Then* an empty state message is shown: "No colleague ratings yet."
+
+*Given* a colleague is from a deleted account
+*When* their rating card renders
+*Then* name shows "Account deleted" placeholder; the score and date remain visible.
+
+**Edge Cases:**
+- Colleague rating with no associated client → show colleague name only; client field hidden
+- Rating cards must handle missing optional fields gracefully (no blank-screen errors)
+- `HalfStarRating` size prop must be set appropriately for the card layout (not full-page size)
+
+**Dependencies:**
+- `RatingsReceivedByColleaguesTab.vue` — dashboard component
+- `HalfStarRating.vue` — with dynamic `size` prop (added in SP-2935)
+- `GET /dashboard/ratings?ratable_type=talent&ratable_id={id}&rater_type=colleague`
+
+**Technical Notes:**
+- `HalfStarRating` received a new `size` prop in this sprint to support compact card rendering
+- Data mapping in `RatingsReceivedByColleaguesTab.vue` includes client info alongside colleague info
+
+**MISSING:** Admin-level filtering of colleague ratings by client or date range.
 
 ---
 
@@ -3320,5 +3464,134 @@ Inbound call (talent calls back):
 | TD-23 | **WhatsApp OTP requires Meta pre-approved template** — operational prerequisite not just code | High | Initiate Meta/Twilio WhatsApp Business approval process before sprint starts |
 
 ---
-*Prepared by: Mary (BMAD Senior Product Analyst) — March 2026*
+
+# EPIC EP-25: Xero Accounting Integration
+
+> **Context:** Xero is Squadio's accounting platform for international (non-Saudi) invoices. Integration is backend-only (Laravel). Key capabilities: contact sync, invoice sync, OAuth2 authentication with credential store, Slack alerting on errors. Saudi clients use FAI.sa (EP-17) instead.
+
+---
+
+### US-2501 — Xero OAuth2 Authentication & Credential Store
+
+**Epic:** EP-25 | **Category:** `EXISTING` | **Priority:** Critical | **Delivered:** April 2026
+
+**User Story:**
+> As a Squadio finance operations system, I want Xero authentication tokens to be securely stored and auto-refreshed so that Xero sync jobs never fail due to expired credentials.
+
+**Acceptance Criteria:**
+
+*Given* Xero OAuth2 tokens are obtained
+*When* stored
+*Then* tokens are written to the configured `FileStore` (local) or `RemoteFileStore` (cloud/S3) based on the `APP_ENV` environment variable.
+
+*Given* an access token is near expiry
+*When* a Xero API call is made
+*Then* the token is automatically refreshed and the new token persisted to the store without manual intervention.
+
+*Given* the application is running in a cloud environment (non-local)
+*When* the credential store is initialised
+*Then* `RemoteFileStore` is used automatically; local file system is not relied upon.
+
+*Given* a token refresh fails
+*When* the Xero API call is attempted
+*Then* a Slack alert is sent to the finance team with the error context; the job is retried with exponential backoff.
+
+**Edge Cases:**
+- Multiple Xero organisations configured → credential store keys are org-specific; no cross-org token bleed
+- Concurrent jobs attempting token refresh → only one refresh wins; others wait and re-read the new token
+- `RemoteFileStore` unavailable → fallback to local store with Slack warning
+
+**Dependencies:**
+- `XeroFileStore.php` (custom implementation), `RemoteFileStore.php`
+- `XeroOrganisation` model — `configurable`, `is_active` flags
+- `config/xero.php` — `credential_store` key
+
+**Technical Notes:**
+- `XeroOrganisation::getXeroUrlAttribute()` return type enforced as `string`
+- Organisations are configurable per env — allows multi-tenant Xero setup
+
+---
+
+### US-2502 — Xero Contact Synchronisation
+
+**Epic:** EP-25 | **Category:** `EXISTING` | **Priority:** High | **Delivered:** April 2026
+
+**User Story:**
+> As a Squadio finance operations system, I want client contacts to be automatically synchronised with Xero so that invoices can be issued to the correct contact without manual data entry.
+
+**Acceptance Criteria:**
+
+*Given* a new client contact is created or updated in Squadio
+*When* the `XeroContactSyncJob` runs
+*Then* the contact is upserted in Xero with correct name, email, and billing details.
+
+*Given* a contact has no AUTHORISED or PAID invoices in Xero
+*When* `XeroContactSyncJob` is dispatched for that contact
+*Then* the job is **skipped** — no API call is made to Xero (performance optimisation).
+
+*Given* a contact sync fails due to a Xero API error
+*When* the error is a business logic error (e.g., duplicate contact)
+*Then* a Slack alert is sent to the finance channel with the contact ID and error detail.
+
+**Edge Cases:**
+- Contact email changes in Squadio → Xero contact updated; existing invoices remain linked
+- Contact deleted in Squadio → Xero contact is **not** deleted (invoices must remain accessible)
+- `XeroSyncContactsCommand` with `--ids` option → IDs cast via `array_strval()` to prevent type mismatch
+
+**Dependencies:**
+- `XeroContactSyncJob`, `XeroSyncContactsCommand`
+- `XeroOrganisation` model
+- Xero Contacts API (`/Contacts`)
+
+**Technical Notes:**
+- `array_strval()` replaces `array_map('strval', ...)` in both sync commands for cleaner type casting
+
+---
+
+### US-2503 — Xero Invoice Synchronisation (FAI Data Mapping)
+
+**Epic:** EP-25 | **Category:** `EXISTING` | **Priority:** Critical | **Delivered:** April 2026
+
+**User Story:**
+> As a Squadio finance operations system, I want Xero invoices to be matched and mapped using FAI (Financial Account Info) data so that invoice records are accurate and reconcilable without manual lookup.
+
+**Acceptance Criteria:**
+
+*Given* a new invoice is created in Squadio
+*When* the Xero sync job runs
+*Then* the invoice is matched to the correct Xero contact using FAI name and reference number; the `fai_short_name` and `fai_reference_number` are resolved from `ClientProject` FAI data.
+
+*Given* a Xero invoice is created successfully
+*When* the sync completes
+*Then* the local invoice record is updated with the Xero invoice ID and a link to the Xero invoice URL.
+
+*Given* a Xero business logic error occurs during invoice sync (e.g., duplicate invoice, locked period)
+*When* the error is caught
+*Then* a Slack alert is sent to the `#xero-errors` channel with the invoice ID, error message, and Xero organisation context.
+
+*Given* an invoice sync command runs with status filters
+*When* statuses are passed as command arguments
+*Then* `array_strval()` ensures values are correctly typed before filtering; no type-mismatch errors occur.
+
+**Edge Cases:**
+- FAI data missing for client project → invoice sync skipped; finance team alerted
+- Xero invoice already exists (duplicate) → update rather than create; detect via Xero invoice reference
+- Invoice in a locked Xero period → skip with warning; do not error entire job
+
+**Dependencies:**
+- `XeroSyncInvoicesCommand`, `XeroInvoiceSyncJob`
+- `ClientProject` model — `fai_name`, `fai_reference_number` attributes
+- Xero Invoices API (`/Invoices`)
+- Slack `#xero-errors` webhook
+
+**Technical Notes:**
+- `fai_short_name` and `fai_reference_number` removed from `ClientProject` direct attributes — resolved via FAI data layer
+- Xero scopes updated to new granular format (replaces legacy broad scope)
+
+**MISSING:** Automated reconciliation report comparing Squadio invoices vs Xero invoices — finance currently reconciles manually.
+
+---
+
+---
+*Prepared by: Mary (BMAD Senior Product Analyst) — Updated April 2026*
 *Validated against: `squadio-portal-backend` | `squadio-portal` | `Squadio-Portal-FE-Dashboard`*
